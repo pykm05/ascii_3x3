@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Rubik's Cube ASCII</title>
+    <style>
+        body {
+            background: #000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+        }
+
+        #d {
+            color: #ddd;
+            font-family: monospace;
+            line-height: 1;
+        }
+    </style>
+</head>
+
+<body>
+    <pre id="d"></pre>
+    <script>
+        const pre = document.getElementById("d");
+
+        let A = 0;
+        let B = 0;
+        let time = 0;
+
+        const width = 80;
+        const height = 40;
+        const scaleX = 28;
+        const scaleY = 14;
+
+        setInterval(() => {
+            let buffer = [];
+            let zbuffer = [];
+
+            for (let i = 0; i < width * height; i++) {
+                buffer[i] = i % width === width - 1 ? "\n" : " ";
+                zbuffer[i] = 0;
+            }
+
+            time += 0.05;
+            A += 0.05;
+            B += 0.04;
+
+            // Add smooth bobbing motion
+            const bobOffset = Math.sin(time * 0.8) * 2;
+            const tiltOffset = Math.cos(time * 0.5) * 0.15;
+
+            const cosA = Math.cos(A + tiltOffset), sinA = Math.sin(A + tiltOffset);
+            const cosB = Math.cos(B), sinB = Math.sin(B);
+
+            for (let face = -1; face <= 1; face += 2) {
+                for (let x = -1; x <= 1; x += 0.03) {
+                    for (let y = -1; y <= 1; y += 0.03) {
+
+                        const faces = [
+                            { p: [face, x, y], axis: "x" },
+                            { p: [x, face, y], axis: "y" },
+                            { p: [x, y, face], axis: "z" }
+                        ];
+
+                        for (let f of faces) {
+                            let [px, py, pz] = f.p;
+
+                            // Rotate X
+                            let y1 = py * cosA - pz * sinA;
+                            let z1 = py * sinA + pz * cosA;
+
+                            // Rotate Y
+                            let x1 = px * cosB - z1 * sinB;
+                            let z2 = px * sinB + z1 * cosB;
+
+                            let ooz = 1 / (z2 + 3);
+
+                            let xp = Math.floor(width / 2 + scaleX * ooz * x1);
+                            let yp = Math.floor(height / 2 - scaleY * ooz * y1 + bobOffset);
+
+                            if (xp < 0 || xp >= width || yp < 0 || yp >= height)
+                                continue;
+
+                            let idx = xp + yp * width;
+
+                            if (ooz > zbuffer[idx]) {
+                                zbuffer[idx] = ooz;
+
+                                // Choose correct 2D coordinates on face
+                                let u, v;
+                                if (f.axis === "x") {
+                                    u = py;
+                                    v = pz;
+                                } else if (f.axis === "y") {
+                                    u = px;
+                                    v = pz;
+                                } else {
+                                    u = px;
+                                    v = py;
+                                }
+
+                                // Convert [-1,1] → [0,1]
+                                let uu = (u + 1) / 2;
+                                let vv = (v + 1) / 2;
+
+                                // Determine cell index (0-8 for 3x3 grid)
+                                let cellX = Math.floor(uu * 3);
+                                let cellY = Math.floor(vv * 3);
+
+                                // Clamp to valid range
+                                cellX = Math.max(0, Math.min(2, cellX));
+                                cellY = Math.max(0, Math.min(2, cellY));
+
+                                // Sticker ID (0-8)
+                                let stickerID = cellX + cellY * 3;
+
+                                // Position within cell
+                                let inCellU = (uu * 3) % 1;
+                                let inCellV = (vv * 3) % 1;
+
+                                // Face normal for lighting
+                                let nx = 0, ny = 0, nz = 0;
+
+                                if (f.axis === "x") nx = face;
+                                else if (f.axis === "y") ny = face;
+                                else nz = face;
+
+                                // Rotate normal
+                                let ny1 = ny * cosA - nz * sinA;
+                                let nz1 = ny * sinA + nz * cosA;
+                                let nx1 = nx * cosB - nz1 * sinB;
+                                let nz2 = nx * sinB + nz1 * cosB;
+
+                                // Light primarily from top (0, -1, 0) with slight front angle
+                                let L = ny1 * -0.9 + nz2 * -0.2 + nx1 * 0.1;
+
+                                // Scale similar to donut
+                                let N = Math.floor(8 * ((L + 1) / 2));
+                                N = Math.max(0, Math.min(11, N));
+
+                                // Add sticker-based offset for differentiation
+                                const stickerOffset = [2, 0, 3, 1, 4, 2, 3, 1, 2];
+                                N += stickerOffset[stickerID];
+                                N = Math.max(0, Math.min(11, N));
+
+                                // Thicker borders
+                                let borderThickness = 0.12;
+                                let isBorder =
+                                    inCellU < borderThickness ||
+                                    inCellU > (1 - borderThickness) ||
+                                    inCellV < borderThickness ||
+                                    inCellV > (1 - borderThickness);
+
+                                if (isBorder) {
+                                    // Softer, less harsh borders
+                                    // Use mid-range characters that blend better
+                                    const borderChars = ":;=!*";
+                                    let borderN = Math.floor(5 * ((L + 1) / 2));
+                                    borderN = Math.max(0, Math.min(4, borderN));
+                                    buffer[idx] = borderChars[borderN];
+                                } else {
+                                    // Use exact donut character set, indexed by N
+                                    // Expanded gradient
+                                    // darkest → brightest
+                                    const chars = ".,`'\"-~:;=+!*#@$$";
+
+                                    let gradientIndex = Math.floor(
+                                        ((L + 1) / 2) * (chars.length - 1)
+                                    );
+
+                                    gradientIndex = Math.max(0, Math.min(chars.length - 1, gradientIndex));
+
+                                    // Add sticker offset influence
+                                    gradientIndex += stickerOffset[stickerID] - 2;
+
+                                    // Clamp again
+                                    gradientIndex = Math.max(0, Math.min(chars.length - 1, gradientIndex));
+
+                                    buffer[idx] = chars[gradientIndex];
+
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            pre.innerHTML = buffer.join("");
+        }, 50);
+    </script>
+</body>
+
+</html>
